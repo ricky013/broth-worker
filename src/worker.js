@@ -103,6 +103,9 @@ async function renderV4(dir, outDir) {
 
 async function renderDiorama(dir, outDir) {
   ensure(path.join(dir, 'output'));
+  // Dependensi paket (mis. puppeteer-core) belum tentu terpasang di mesin.
+  if (fs.existsSync(path.join(dir, 'package.json')) && !fs.existsSync(path.join(dir, 'node_modules/puppeteer-core')))
+    await run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: dir, echo: true });
   await run('node', ['render.mjs'], { cwd: dir, echo: true, env: { OUTPUT_DIR: path.join(dir, 'output') } });
   for (const cand of ['output/raw.mp4', 'output/final.mp4', 'raw.mp4', 'final.mp4']) {
     const p = path.join(dir, cand);
@@ -126,7 +129,7 @@ async function finalize(raw, dir, outDir) {
   args.push('-c:v', needScale ? 'libx264' : 'copy');
   if (needScale) args.push('-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p');
   if (hasAudio) args.push('-c:a', 'copy');
-  else if (fs.existsSync(vo)) args.push('-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '160k', '-shortest');
+  else if (fs.existsSync(vo)) args.push('-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '160k');
   args.push('-movflags', '+faststart', final);
   await run('ffmpeg', args);
   return final;
