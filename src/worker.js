@@ -101,12 +101,42 @@ async function renderV4(dir, outDir) {
   return raw;
 }
 
+// Cari Chrome sistem; bila tidak ada tapi paket memakai puppeteer-core,
+// pasang paket puppeteer (mengunduh chrome-headless-shell) di folder paket
+// lalu kembalikan path executable-nya untuk env CHROME_PATH render.mjs.
+async function ensureChrome(dir) {
+  const candidates = [process.env.CHROME_PATH, process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.HYPERFRAMES_BROWSER_PATH, '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
+  const found = candidates.find(p => p && fs.existsSync(p));
+  if (found) return found;
+  if (!fs.existsSync(path.join(dir, 'node_modules/puppeteer-core'))) return null;
+  let version = '';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    version = (pkg.dependencies && pkg.dependencies['puppeteer-core']) || '';
+  } catch {}
+  const cacheDir = path.join(dir, '.puppeteer-cache');
+  const env = { PUPPETEER_CACHE_DIR: cacheDir };
+  log(`Chrome sistem tidak ditemukan; install puppeteer${version ? '@' + version : ''} (chrome-headless-shell) di folder paket`);
+  await run('npm', ['install', '--no-save', '--no-audit', '--no-fund', 'puppeteer' + (version ? '@' + version : '')],
+    { cwd: dir, echo: true, env });
+  const exe = (await run('node', ['--input-type=module', '-e',
+    "import p from 'puppeteer'; console.log(p.executablePath())"], { cwd: dir, env })).trim().split('\n').pop();
+  if (!exe || !fs.existsSync(exe)) throw new Error('puppeteer terpasang tapi executable Chrome tidak ditemukan: ' + exe);
+  log('Chrome dari puppeteer: ' + exe);
+  return exe;
+}
+
 async function renderDiorama(dir, outDir) {
   ensure(path.join(dir, 'output'));
   // Dependensi paket (mis. puppeteer-core) belum tentu terpasang di mesin.
   if (fs.existsSync(path.join(dir, 'package.json')) && !fs.existsSync(path.join(dir, 'node_modules/puppeteer-core')))
     await run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: dir, echo: true });
-  await run('node', ['render.mjs'], { cwd: dir, echo: true, env: { OUTPUT_DIR: path.join(dir, 'output') } });
+  const chrome = await ensureChrome(dir);
+  const env = { OUTPUT_DIR: path.join(dir, 'output') };
+  if (chrome) { env.CHROME_PATH = chrome; env.PUPPETEER_EXECUTABLE_PATH = chrome; }
+  await run('node', ['render.mjs'], { cwd: dir, echo: true, env });
   for (const cand of ['output/raw.mp4', 'output/final.mp4', 'raw.mp4', 'final.mp4']) {
     const p = path.join(dir, cand);
     if (fs.existsSync(p)) return p;
