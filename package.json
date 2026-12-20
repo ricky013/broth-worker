@@ -1,0 +1,1 @@
+{"description":"Worker render Facts: terima ZIP per slot, render, hasilkan MP4 + preview + thumbnail + log","engines":{"node":">=20"},"name":"paas-render-worker","private":true,"scripts":{"render":"node src/worker.js render","serve":"node src/worker.js serve","test":"node src/worker.js render examples/contoh-job test-output/contoh"},"type":"module","version":"1.0.0"}
